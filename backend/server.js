@@ -50,10 +50,17 @@ app.use(errorHandler);
 const PORT = process.env.PORT || 5000;
 
 const startServer = async () => {
-  await connectDB();
+  const db = await connectDB();
   registerReminderListener();
-  app.listen(PORT, () => {
+  const server = app.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);
+  });
+  server.once('error', async (error) => {
+    console.error(error.code === 'EADDRINUSE'
+      ? `Port ${PORT} is already in use. Check http://localhost:${PORT}/ for the running API.`
+      : error.message);
+    process.exitCode = 1;
+    await db.disconnect();
   });
 };
 
