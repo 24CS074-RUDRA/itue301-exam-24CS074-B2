@@ -1,0 +1,82 @@
+# MediSlot – Clinic Appointment Booking System
+
+**Course:** ITUE301 – Advanced Web Development Frameworks  
+**Exam:** Practical Examination Set B  
+**Roll Number:** 24CS074  
+
+---
+
+## 1. Backend Setup & Run Instructions
+
+1. Navigate to the backend directory:
+   ```bash
+   cd backend
+   ```
+2. Install dependencies:
+   ```bash
+   npm install
+   ```
+3. Configure environment variables by copying `backend/.env.example` to `backend/.env` and setting your MongoDB Atlas URI, JWT secret, and port (`5000`).
+4. Seed initial doctors and the doctor login account:
+   ```bash
+   npm run seed
+   ```
+5. Start the Express server:
+   ```bash
+   npm start
+   ```
+   The API will run at `http://localhost:5000`.
+
+---
+
+## 2. MongoDB Atlas Configuration
+
+- **Database Name:** `Prac_EXAM_AWDF` (passed via `mongoose.connect(process.env.MONGO_URI, { dbName: 'Prac_EXAM_AWDF' })` in `backend/config/db.js`).
+- **Collections (exact names without pluralization):**
+  - `User`
+  - `Doctor`
+  - `Appointment`
+- **Indexes:**
+  - `{ doctorId: 1, date: 1, timeSlot: 1 }` on `Appointment`
+  - `{ patientId: 1, date: -1 }` on `Appointment`
+
+---
+
+## 3. REST API Endpoints (`/api/v1`)
+
+| Method | Endpoint | Access | Description |
+| :--- | :--- | :--- | :--- |
+| `POST` | `/api/v1/auth/register` | Public | Register a new patient (`role` forced to `patient`, password hashed with `bcrypt`). |
+| `POST` | `/api/v1/auth/login` | Public | Authenticate user and return a 1-hour JWT (`{ id, role }`). |
+| `GET` | `/api/v1/doctors` | Public | List all doctors (`name`, `specialization`, `consultationFee`, `isAvailable`). |
+| `PATCH` | `/api/v1/doctors/:id` | Doctor (JWT) | Toggle a doctor's `isAvailable` status. |
+| `POST` | `/api/v1/appointments` | Patient (JWT) | Book an appointment after strict input validation and clash checking. |
+| `GET` | `/api/v1/appointments/my` | Patient (JWT) | List logged-in patient's appointments sorted by `date` descending with doctor details. |
+| `PATCH` | `/api/v1/appointments/:id/cancel` | Owner (JWT) | Cancel a `booked` appointment owned by the authenticated user. |
+| `PATCH` | `/api/v1/appointments/:id/status` | Doctor (JWT) | Advance appointment status strictly along the state machine. |
+
+---
+
+## 4. Booking Business Rules
+
+- **Allowed Time Slots:** `09:00`, `09:30`, `10:00`, `10:30`, `11:00`, `11:30`, `12:00`, `12:30`.
+- **Allowed Visit Types:** `in-person`, `video`.
+- **Date Normalization & Past-Date Check:** Dates are normalized to UTC midnight (`00:00:00.000Z`) and compared against the clinic's local calendar date; past dates are rejected with `400`.
+- **Doctor Validation:** Nonexistent or unavailable doctors (`isAvailable: false`) are rejected with `400`.
+- **Slot Clash Rule:** A slot is considered occupied (`409 Conflict`) only if a non-cancelled (`status !== 'cancelled'`) appointment exists for the same `doctorId`, `date`, and `timeSlot`. Cancelled slots can be booked again.
+- **Server-Side Fee Calculation:**
+  - `in-person`: `consultationFee`
+  - `video`: `Math.round(consultationFee * 0.8)`
+  - Any fee sent by the client is ignored.
+- **Appointment Number:** Generated server-side as `MS-<timestamp>-<4-random-digits>`.
+- **Status State Machine:**
+  - `booked` → `checked-in` → `in-consultation` → `completed`
+  - `booked` → `cancelled`
+  - All skipped, backward, or invalid transitions return `400`.
+- **Concurrency Limitation (Check-Then-Insert):** Because cancelled appointments must allow rebooking on the same `(doctorId, date, timeSlot)`, a non-unique compound index is used with a `findOne` check before `create`. Under simultaneous concurrent requests for the same slot, two requests could both pass the `findOne` check before either inserts, unless a partial unique index (`partialFilterExpression: { status: { $ne: 'cancelled' } }`) or database transaction is used.
+
+---
+
+## 5. Richardson Maturity Model (Level 2)
+
+This API follows **Richardson Maturity Model Level 2** because it organizes endpoints around domain resources (`/api/v1/doctors`, `/api/v1/appointments`, `/api/v1/auth`) rather than a single RPC endpoint. It also uses standard HTTP verbs (`GET`, `POST`, `PATCH`) paired with accurate semantic HTTP status codes (`200`, `201`, `400`, `401`, `403`, `404`, `409`, `500`) to communicate operation outcomes.
