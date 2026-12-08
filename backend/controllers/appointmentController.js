@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const Appointment = require('../models/Appointment');
 const Doctor = require('../models/Doctor');
+const appointmentEvents = require('../events/appointmentEvents');
 
 const NEXT_STATUS_MAP = {
   booked: 'checked-in',
@@ -63,6 +64,14 @@ const bookAppointment = async (req, res, next) => {
       visitType,
       fee,
       status: 'booked',
+    });
+
+    // Emit asynchronous reminder event without blocking the HTTP 201 response
+    appointmentEvents.emit('appointment-booked', {
+      appointmentNo: appointment.appointmentNo,
+      doctorName: doctor.name,
+      date: appointment.date.toISOString().split('T')[0],
+      timeSlot: appointment.timeSlot,
     });
 
     return res.status(201).json({

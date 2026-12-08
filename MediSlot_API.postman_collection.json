@@ -243,6 +243,36 @@
         ],
         "url": "{{baseUrl}}/api/v1/appointments/{{appointmentId}}/cancel"
       }
+    },
+    {
+      "name": "16. Cache Test - GET Doctors (MISS / HIT)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('X-Cache header is present', function () {",
+              "  pm.expect(pm.response.headers.get('X-Cache')).to.be.oneOf(['MISS', 'HIT']);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/doctors"
+      }
+    },
+    {
+      "name": "17. Cache Test - Invalidate via Doctor Toggle",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{doctorToken}}" }
+        ],
+        "url": "{{baseUrl}}/api/v1/doctors/{{doctorId}}"
+      }
     }
   ]
 }

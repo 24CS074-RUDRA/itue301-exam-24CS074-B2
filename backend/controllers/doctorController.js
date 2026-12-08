@@ -1,13 +1,27 @@
 const mongoose = require('mongoose');
 const Doctor = require('../models/Doctor');
+const { cache, DOCTORS_CACHE_KEY } = require('../config/cache');
 
 // GET /api/v1/doctors
 const getDoctors = async (req, res, next) => {
   try {
+    const cachedDoctors = cache.get(DOCTORS_CACHE_KEY);
+    if (cachedDoctors) {
+      res.set('X-Cache', 'HIT');
+      return res.status(200).json({
+        success: true,
+        message: 'Doctors retrieved successfully.',
+        data: cachedDoctors,
+      });
+    }
+
     const doctors = await Doctor.find(
       {},
       'name specialization consultationFee isAvailable'
     ).sort({ name: 1 });
+
+    cache.set(DOCTORS_CACHE_KEY, doctors);
+    res.set('X-Cache', 'MISS');
 
     return res.status(200).json({
       success: true,
@@ -41,6 +55,9 @@ const toggleDoctorAvailability = async (req, res, next) => {
 
     doctor.isAvailable = !doctor.isAvailable;
     await doctor.save();
+
+    // Invalidate cached doctors list so next GET fetches fresh availability
+    cache.del(DOCTORS_CACHE_KEY);
 
     return res.status(200).json({
       success: true,

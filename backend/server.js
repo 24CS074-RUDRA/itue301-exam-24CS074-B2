@@ -4,6 +4,7 @@ const dotenv = require('dotenv');
 const connectDB = require('./config/db');
 const requestLogger = require('./middleware/requestLogger');
 const errorHandler = require('./middleware/errorHandler');
+const registerReminderListener = require('./listeners/reminderListener');
 
 const authRoutes = require('./routes/authRoutes');
 const doctorRoutes = require('./routes/doctorRoutes');
@@ -15,7 +16,7 @@ const app = express();
 
 // Global Middleware
 app.use(requestLogger);
-app.use(cors());
+app.use(cors({ exposedHeaders: ['X-Cache'] }));
 app.use(express.json());
 
 // Health Check Route
@@ -50,6 +51,7 @@ const PORT = process.env.PORT || 5000;
 
 const startServer = async () => {
   await connectDB();
+  registerReminderListener();
   app.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);
   });

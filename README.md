@@ -4,6 +4,13 @@
 **Exam:** Practical Examination Set B  
 **Roll Number:** 24CS074  
 
+## Project Overview & Technology Stack
+
+MediSlot is a full-stack MERN clinic appointment booking platform supporting patient registration/login, doctor availability management, server-validated appointment booking with slot-clash prevention, in-memory caching, and asynchronous event-driven reminder processing.
+
+- **Frontend:** React 19, Vite 6, React Router DOM, Context API (`AuthContext`), Lucide React icons, CSS
+- **Backend:** Node.js, Express.js, Mongoose, MongoDB Atlas (`Prac_EXAM_AWDF`), JWT (`jsonwebtoken`), `bcrypt`, `cors`, `dotenv`, `node-cache`, Node.js `EventEmitter`
+
 ---
 
 ## 1. Backend Setup & Run Instructions
@@ -113,4 +120,33 @@ Measured from `npm run build` (`vite v6.4.6`):
 - **Separate `DoctorPanel` chunk:** `dist/assets/DoctorPanel-B45MMhhQ.js` (`3.33 kB`, `gzip: 1.33 kB`)
 
 **Interpretation:** Moving `DoctorPanel` to `React.lazy(() => import('./pages/DoctorPanel'))` splits the `3.33 kB` doctor dashboard code out of the main bundle (`292.24 kB` → `290.50 kB`). Because `<ProtectedRoute requiredRole="doctor">` checks authentication and role before rendering `<Suspense>`, patients and unauthenticated visitors never download `DoctorPanel-B45MMhhQ.js`; it is fetched on demand only when an authenticated doctor opens `/doctor`.
+
+---
+
+## 7. Caching Performance (`GET /api/v1/doctors`)
+
+`backend/config/cache.js` configures a shared `NodeCache` instance (`stdTTL: 60`, key `doctors:all`). `GET /api/v1/doctors` returns `X-Cache: HIT` from memory or queries MongoDB on `X-Cache: MISS`, and `PATCH /api/v1/doctors/:id` invalidates `doctors:all` upon availability updates.
+
+### Measured Server Response Times (`requestLogger`)
+
+| Run | Cache MISS (ms) | Cache HIT (ms) |
+| :--- | :--- | :--- |
+| Measurement 1 | 116 ms | 6 ms |
+| Measurement 2 | 90 ms | 4 ms |
+| Measurement 3 | 56 ms | 4 ms |
+| **Average** | **87.33 ms** | **4.67 ms** |
+
+**Interpretation:** Serving `GET /api/v1/doctors` from `node-cache` reduced average server response time from `87.33 ms` (MongoDB Atlas query) to `4.67 ms` (in-memory hit), cutting latency by ~94.7%.
+
+---
+
+## 8. Event-Driven Asynchronous Processing (`EventEmitter`)
+
+`backend/events/appointmentEvents.js` exports a shared `AppointmentEmitter` instance, and `backend/listeners/reminderListener.js` registers a non-blocking `appointment-booked` listener once at server startup. When `POST /api/v1/appointments` saves a booking, it emits `appointment-booked` and immediately returns `HTTP 201` (`347 ms`) while the simulated 2000 ms SMS reminder completes asynchronously in the background.
+
+---
+
+## 9. Scaling Analysis
+
+With three backend instances behind a load balancer, in-process `node-cache` stores separate caches per instance and causes stale reads after invalidation, so it should be replaced with a shared **Redis** cache. Similarly, Node's in-process `EventEmitter` is not durable across crashes or shared across instances, so reminder jobs should move to a durable distributed message queue (such as **RabbitMQ** or **BullMQ** on Redis). To eliminate check-then-insert slot-clash race conditions under concurrent requests, enforce a **partial unique compound index** on `(doctorId, date, timeSlot)` where `status !== 'cancelled'` in MongoDB. Together, shared database constraints, distributed caching, and external queues keep backend instances **stateless** and horizontally scalable.
 
