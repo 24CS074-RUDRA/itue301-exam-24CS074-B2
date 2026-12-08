@@ -80,3 +80,37 @@
 ## 5. Richardson Maturity Model (Level 2)
 
 This API follows **Richardson Maturity Model Level 2** because it organizes endpoints around domain resources (`/api/v1/doctors`, `/api/v1/appointments`, `/api/v1/auth`) rather than a single RPC endpoint. It also uses standard HTTP verbs (`GET`, `POST`, `PATCH`) paired with accurate semantic HTTP status codes (`200`, `201`, `400`, `401`, `403`, `404`, `409`, `500`) to communicate operation outcomes.
+
+---
+
+## 6. Frontend Setup & Production Bundle Measurement
+
+1. Navigate to `frontend/`:
+   ```bash
+   cd frontend
+   ```
+2. Install dependencies and start the Vite dev server on port `5173`:
+   ```bash
+   npm install
+   npm run dev
+   ```
+3. Environment variable in `frontend/.env`:
+   ```env
+   VITE_API_URL=http://localhost:5000/api/v1
+   ```
+
+### Production Build Performance (Lazy Loading Comparison)
+
+Measured from `npm run build` (`vite v6.4.6`):
+
+| Build type | Main JS bundle size |
+| :--- | :--- |
+| Before lazy loading | 292.24 kB (gzip: 90.83 kB) |
+| After lazy loading | 290.50 kB (gzip: 90.87 kB) |
+
+- **Before lazy loading main bundle:** `dist/assets/index-aIUyAYGv.js` (`292.24 kB`, `gzip: 90.83 kB`)
+- **After lazy loading main bundle:** `dist/assets/index-BeUPxpKN.js` (`290.50 kB`, `gzip: 90.87 kB`)
+- **Separate `DoctorPanel` chunk:** `dist/assets/DoctorPanel-B45MMhhQ.js` (`3.33 kB`, `gzip: 1.33 kB`)
+
+**Interpretation:** Moving `DoctorPanel` to `React.lazy(() => import('./pages/DoctorPanel'))` splits the `3.33 kB` doctor dashboard code out of the main bundle (`292.24 kB` → `290.50 kB`). Because `<ProtectedRoute requiredRole="doctor">` checks authentication and role before rendering `<Suspense>`, patients and unauthenticated visitors never download `DoctorPanel-B45MMhhQ.js`; it is fetched on demand only when an authenticated doctor opens `/doctor`.
+
